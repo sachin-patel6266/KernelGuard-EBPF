@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "name": "default-monitor",
+  "description": "Least-privilege observe-only baseline alerting on high-risk exec, TCP egress, and sensitive writes.",
+  "default_action": "audit",
+  "enforcement_mode": "monitor",
+  "rules": [
+    {
+      "id": "alert-sensitive-file-write",
+      "description": "Alert on write-intent access to critical authentication or boot files",
+      "enabled": true,
+      "event": "file_write",
+      "action": "alert",
+      "severity": "critical",
+      "priority": 900,
+      "match": {
+        "path_exact": ["/etc/passwd", "/etc/shadow", "/etc/sudoers"],
+        "path_prefixes": ["/etc/ssh", "/etc/cron.d"]
+      }
+    },
+    {
+      "id": "alert-netcat-exec",
+      "description": "Alert on execution of common reverse-shell or tunneling binaries",
+      "enabled": true,
+      "event": "execve",
+      "action": "alert",
+      "severity": "high",
+      "priority": 800,
+      "match": {
+        "path_exact": ["/usr/bin/nc", "/bin/nc", "/usr/bin/ncat", "/usr/bin/socat"]
+      }
+    },
+    {
+      "id": "alert-suspicious-c2-ports",
+      "description": "Alert on outbound TCP connections to commonly abused reverse-shell ports",
+      "enabled": true,
+      "event": "tcp_connect",
+      "action": "alert",
+      "severity": "high",
+      "priority": 750,
+      "match": {
+        "dst_ports": [4444, 5555, 1337, 31337]
+      }
+    }
+  ]
+}

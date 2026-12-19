@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "name": "strict-sandbox",
+  "description": "Active BPF LSM blocking policy (requires kernel >= 5.10, BTF, and lsm=bpf). Apply carefully with PID or cgroup v2 scoping in production.",
+  "default_action": "audit",
+  "enforcement_mode": "enforce",
+  "rules": [
+    {
+      "id": "block-sensitive-exec",
+      "description": "Block execution of risky network utility binaries inside sandbox",
+      "enabled": true,
+      "event": "execve",
+      "action": "block",
+      "severity": "critical",
+      "priority": 950,
+      "match": {
+        "path_exact": ["/usr/bin/nc", "/bin/nc", "/usr/bin/ncat", "/usr/bin/socat"]
+      }
+    },
+    {
+      "id": "block-sensitive-etc-writes",
+      "description": "Block write-intent opens against credential and SSH config paths",
+      "enabled": true,
+      "event": "file_write",
+      "action": "block",
+      "severity": "critical",
+      "priority": 950,
+      "match": {
+        "path_exact": ["/etc/passwd", "/etc/shadow", "/etc/sudoers"],
+        "path_prefixes": ["/etc/ssh"]
+      }
+    },
+    {
+      "id": "block-egress-metadata-and-c2",
+      "description": "Block TCP egress to cloud metadata endpoint and common C2 ports",
+      "enabled": true,
+      "event": "tcp_connect",
+      "action": "block",
+      "severity": "high",
+      "priority": 900,
+      "match": {
+        "dst_cidrs": ["169.254.169.254/32", "198.51.100.0/24"],
+        "dst_ports": [4444, 5555, 1337, 31337]
+      }
+    }
+  ]
+}

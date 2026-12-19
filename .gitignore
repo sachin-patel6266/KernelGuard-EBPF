@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Runtime artifacts / local databases / logs
+*.db
+*.db-wal
+*.db-shm
+*.jsonl
+*.log
+*.pid
+local/
+var/
+
+# Compiled test helpers
+tests/abi_layout_check
+tests/abi_layout_check.exe
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+*.pem
+*.key

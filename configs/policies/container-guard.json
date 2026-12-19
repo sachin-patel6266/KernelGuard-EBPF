@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "name": "container-guard",
+  "description": "Example cgroup v2 scoped enforcement policy targeting a dedicated sandbox slice.",
+  "default_action": "audit",
+  "enforcement_mode": "dry_run",
+  "filters": {
+    "cgroup_paths": ["/sys/fs/cgroup/kernelguard-demo.slice"]
+  },
+  "rules": [
+    {
+      "id": "sandbox-block-tmp-exec",
+      "description": "Prevent execution of binaries dropped under /tmp or /dev/shm",
+      "enabled": true,
+      "event": "execve",
+      "action": "block",
+      "severity": "critical",
+      "priority": 950,
+      "match": {
+        "path_prefixes": ["/tmp", "/dev/shm"]
+      }
+    },
+    {
+      "id": "sandbox-block-rfc1918-egress",
+      "description": "Prevent lateral movement TCP egress from sandboxed workload",
+      "enabled": true,
+      "event": "tcp_connect",
+      "action": "block",
+      "severity": "high",
+      "priority": 900,
+      "match": {
+        "dst_cidrs": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+      }
+    },
+    {
+      "id": "sandbox-block-etc-write",
+      "description": "Deny writes under /etc inside the target cgroup v2 slice",
+      "enabled": true,
+      "event": "file_write",
+      "action": "block",
+      "severity": "critical",
+      "priority": 950,
+      "match": {
+        "path_prefixes": ["/etc"]
+      }
+    }
+  ]
+}
