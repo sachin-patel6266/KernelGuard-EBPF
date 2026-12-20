@@ -323,3 +323,37 @@ def load_config(path: Path | str | None = None, *, use_env: bool = True) -> Kern
     )
     cfg.validate()
     return cfg
+
+
+def validate_positive_integer(
+    name: str,
+    value: int,
+    minimum: int = 1,
+    maximum: int = 65535,
+) -> int:
+    """Validate an integer configuration value."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer")
+
+    if not minimum <= value <= maximum:
+        raise ValueError(
+            f"{name} must be between {minimum} and {maximum}"
+        )
+
+    return value
+
+
+def validate_non_empty_string(name: str, value: str) -> str:
+    """Validate a required non-empty string."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a non-empty string")
+
+    return value.strip()
+
+
+def validate_boolean(name: str, value: bool) -> bool:
+    """Validate a boolean configuration value."""
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} must be a boolean")
+
+    return value
