@@ -1,3 +1,13 @@
+from pathlib import Path
+
+from kernelguard.capabilities import (
+    _is_cgroup_v2_mounted,
+    _read_active_lsms,
+    _read_effective_caps,
+    parse_kernel_version,
+)
+
+
 def test_parse_kernel_version_with_extra_suffixes() -> None:
     assert parse_kernel_version("6.8.0-custom-wsl2") == (6, 8, 0)
     assert parse_kernel_version("5.15.0-azure") == (5, 15, 0)
@@ -35,4 +45,4 @@ def test_read_active_lsms_empty_file(tmp_path: Path) -> None:
     lsm = tmp_path / "lsm"
     lsm.write_text("", encoding="utf-8")
 
-    assert _read_active_lsms(lsm) == set()
+    assert _read_active_lsms(lsm) == ()
