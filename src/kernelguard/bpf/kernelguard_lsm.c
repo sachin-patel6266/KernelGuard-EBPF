@@ -118,8 +118,9 @@ static __always_inline int kg_rule_matches_path(const char *path,
     if (len == 0 || len >= KG_PATH_RULE_LEN) {
         return 0;
     }
-    /* Explicit mask guarantees constant upper bound for Linux 5.15+ verifier. */
-    len &= (KG_PATH_RULE_LEN - 1);
+    /* len is already bounded above; do not mask it (KG_PATH_RULE_LEN
+     * need not be a power of two, and masking would corrupt valid lengths).
+     */
     for (kg_u32 j = 0; j < KG_PATH_RULE_LEN; j++) {
         if (j >= len) {
             break;
@@ -226,8 +227,14 @@ LSM_PROBE(bprm_check_security, struct linux_binprm *bprm) {
         return (cfg && cfg->fail_closed && cfg->enforce_mode) ? -EPERM : 0;
     }
 
-    if (bprm && bprm->filename) {
-        bpf_probe_read_kernel_str(evt->path, sizeof(evt->path), bprm->filename);
+    if (!bprm || !bprm->filename) {
+        return (cfg && cfg->fail_closed && cfg->enforce_mode) ? -EPERM : 0;
+    }
+
+    long path_len = bpf_probe_read_kernel_str(
+        evt->path, sizeof(evt->path), bprm->filename);
+    if (path_len <= 0) {
+        return (cfg && cfg->fail_closed && cfg->enforce_mode) ? -EPERM : 0;
     }
 
     if (!kg_match_exec_path(evt->path)) {
@@ -269,13 +276,17 @@ LSM_PROBE(socket_connect, struct socket *sock, struct sockaddr *address, int add
     }
 
     kg_u16 sock_type = 0;
-    bpf_probe_read_kernel(&sock_type, sizeof(sock_type), &sock->type);
+    if (bpf_probe_read_kernel(&sock_type, sizeof(sock_type), &sock->type) != 0) {
+        return (cfg && cfg->fail_closed && cfg->enforce_mode) ? -EPERM : 0;
+    }
     if (sock_type != SOCK_STREAM) {
         return 0;
     }
 
     sa_family_t family = 0;
-    bpf_probe_read_kernel(&family, sizeof(family), &address->sa_family);
+    if (bpf_probe_read_kernel(&family, sizeof(family), &address->sa_family) != 0) {
+        return (cfg && cfg->fail_closed && cfg->enforce_mode) ? -EPERM : 0;
+    }
 
     int blocked = 0;
     kg_u16 dst_port = 0;
@@ -285,7 +296,9 @@ LSM_PROBE(socket_connect, struct socket *sock, struct sockaddr *address, int add
     if (family == AF_INET && addrlen >= (int)sizeof(struct sockaddr_in)) {
         struct sockaddr_in sin = {};
         if (bpf_probe_read_kernel(&sin, sizeof(sin), address) != 0) {
-            return 0;
+            return (cfg && cfg->fail_closed && cfg->enforce_mode)
+                ? -EPERM
+                : 0;
         }
         ip_ver = 4;
         dst_port = bpf_ntohs(sin.sin_port);
@@ -313,7 +326,9 @@ LSM_PROBE(socket_connect, struct socket *sock, struct sockaddr *address, int add
     } else if (family == AF_INET6 && addrlen >= (int)sizeof(struct sockaddr_in6)) {
         struct sockaddr_in6 sin6 = {};
         if (bpf_probe_read_kernel(&sin6, sizeof(sin6), address) != 0) {
-            return 0;
+            return (cfg && cfg->fail_closed && cfg->enforce_mode)
+                ? -EPERM
+                : 0;
         }
         ip_ver = 6;
         dst_port = bpf_ntohs(sin6.sin6_port);
@@ -357,7 +372,9 @@ LSM_PROBE(socket_connect, struct socket *sock, struct sockaddr *address, int add
         return 0;
     }
 
-    return (cfg->enforce_mode) ? -EPERM : 0;
+    return (cfg && cfg->fail_closed && cfg->enforce_mode)
+        ? -EPERM
+        : 0;
 }
 
 /*
@@ -370,7 +387,12 @@ LSM_PROBE(file_open, struct file *file) {
     }
 
     kg_u32 f_flags = 0;
-    bpf_probe_read_kernel(&f_flags, sizeof(f_flags), &file->f_flags);
+    if (bpf_probe_read_kernel(&f_flags, sizeof(f_flags), &file->f_flags) != 0) {
+        struct kg_runtime_config *read_cfg = kg_lsm_get_config();
+        return (read_cfg && read_cfg->fail_closed && read_cfg->enforce_mode)
+            ? -EPERM
+            : 0;
+    }
     if ((f_flags & KG_WRITE_OPEN_MASK) == 0) {
         return 0;
     }
@@ -392,7 +414,9 @@ LSM_PROBE(file_open, struct file *file) {
 
     long dpath_len = bpf_d_path(&file->f_path, evt->path, sizeof(evt->path));
     if (dpath_len <= 0) {
-        return 0;
+        return (cfg && cfg->fail_closed && cfg->enforce_mode)
+            ? -EPERM
+            : 0;
     }
 
     if (!kg_match_write_path(evt->path)) {

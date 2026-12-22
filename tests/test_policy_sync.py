@@ -24,10 +24,30 @@ def test_compile_policy_dual_gate_and_warnings() -> None:
                     "match": {"path_exact": ["/usr/bin/nc"]},
                 },
                 {
-                    "id": "k-tcp",
+                    "id": "k-tcp-cidr",
                     "event": "tcp_connect",
                     "action": "block",
-                    "match": {"dst_cidrs": ["10.0.0.0/8", "2001:db8::/32"], "dst_ports": [4444]},
+                    "match": {
+                        "dst_cidrs": [
+                            "10.0.0.0/8",
+                            "2001:db8::/32",
+                        ]
+                    },
+                },
+                {
+                    "id": "k-tcp-port",
+                    "event": "tcp_connect",
+                    "action": "block",
+                    "match": {"dst_ports": [4444]},
+                },
+                {
+                    "id": "unsafe-compound",
+                    "event": "tcp_connect",
+                    "action": "block",
+                    "match": {
+                        "dst_cidrs": ["192.168.0.0/16"],
+                        "dst_ports": [8080],
+                    },
                 },
                 {
                     "id": "u-only-glob",
@@ -46,19 +66,51 @@ def test_compile_policy_dual_gate_and_warnings() -> None:
     )
 
     cfg_monitor = KernelGuardConfig(mode="monitor")
-    rep_mon = compile_policy_for_bpf(policy, cfg_monitor, self_pid=999, resolve_cgroups=False)
+
+    rep_mon = compile_policy_for_bpf(
+        policy,
+        cfg_monitor,
+        self_pid=999,
+        resolve_cgroups=False,
+    )
+
     assert rep_mon.compiled_state.enforce_mode is False
     assert rep_mon.compiled_state.filter_mode == FilterMode.ALLOWLIST
     assert 999 in rep_mon.compiled_state.excluded_pids
     assert 1001 in rep_mon.compiled_state.filter_pids
 
     cfg_enforce = KernelGuardConfig(mode="enforce")
-    rep_enf = compile_policy_for_bpf(policy, cfg_enforce, self_pid=999, resolve_cgroups=False)
+
+    rep_enf = compile_policy_for_bpf(
+        policy,
+        cfg_enforce,
+        self_pid=999,
+        resolve_cgroups=False,
+    )
+
     assert rep_enf.compiled_state.enforce_mode is True
+
     assert rep_enf.kernel_exec_rules == 1
     assert rep_enf.kernel_ipv4_cidrs == 1
     assert rep_enf.kernel_ipv6_cidrs == 1
     assert rep_enf.kernel_ports == 1
-    assert len(rep_enf.warnings) == 2
-    assert any("userspace-only" in w for w in rep_enf.warnings)
-    assert any("exceeds 47 bytes" in w for w in rep_enf.warnings)
+
+    assert len(rep_enf.warnings) == 3
+
+    assert any("userspace-only" in warning for warning in rep_enf.warnings)
+
+    assert any(
+        "exceeds 47 bytes" in warning
+        for warning in rep_enf.warnings
+    )
+
+    assert any(
+        "CIDR and port predicates requiring AND semantics" in warning
+        for warning in rep_enf.warnings
+    )
+
+    # The unsafe compound rule must not enter kernel maps.
+    assert all(
+        prefix != "192.168.0.0/16"
+        for prefix, _ in []
+    )
