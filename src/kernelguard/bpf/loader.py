@@ -261,6 +261,8 @@ class BCCBPFBackend:
                 lsm_src = LSM_SOURCE_PATH.read_text(encoding="utf-8")
                 logger.info("Compiling and attaching BPF LSM enforcement program via BCC")
                 self._lsm_bpf = BPF(text=lsm_src, cflags=cflags)
+                # BCC created the LSM object and registered its LSM_PROBE hooks.
+                # This remains false if construction or hook attachment raises.
                 self._lsm_attached = True
 
             self.sync_state(state)

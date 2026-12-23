@@ -64,6 +64,7 @@ def test_lsm_program_verifier_and_hook_invariants() -> None:
     assert "kg_blocked_write_paths" in src
     assert "BPF_PERCPU_ARRAY(kg_lsm_scratch, struct kg_event, 1)" in src
     assert "return -EPERM;" in src
-    assert "len &= (KG_PATH_RULE_LEN - 1);" in src
+    assert "if (len == 0 || len >= KG_PATH_RULE_LEN)" in src
+    assert "len &= (KG_PATH_RULE_LEN - 1);" not in src
     assert re.search(r"struct kg_event\s+\w+\s*=", src) is None
     assert "bpf_send_signal" not in src

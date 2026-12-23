@@ -29,8 +29,15 @@ cleanup() {
 trap cleanup EXIT
 
 MODE="monitor"
-if grep -qw "bpf" /sys/kernel/security/lsm 2>/dev/null; then
+if [[ "${1:-}" == "--enforce" ]]; then
+  if ! grep -qw "bpf" /sys/kernel/security/lsm 2>/dev/null; then
+    echo "ERROR: Refusing --enforce; BPF LSM is not active in /sys/kernel/security/lsm." >&2
+    exit 2
+  fi
   MODE="enforce"
+elif [[ "${1:-}" != "" ]]; then
+  echo "Usage: sudo bash scripts/verify_live_ubuntu.sh [--enforce]" >&2
+  exit 2
 fi
 
 cat > "${POLICY_PATH}" <<JSON
@@ -104,6 +111,19 @@ try:
     s.connect(("127.0.0.1", 59999))
 except OSError as exc:
     print("TCP connect result:", type(exc).__name__, exc.errno, exc.strerror)
+finally:
+    s.close()
+PY
+
+echo "--- Trigger 2b: IPv6 loopback TCP connect to ::1 port 59998 ---"
+python3 - <<'PY' || true
+import socket
+s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+s.settimeout(1.0)
+try:
+    s.connect(("::1", 59998))
+except OSError as exc:
+    print("IPv6 TCP connect result:", type(exc).__name__, exc.errno, exc.strerror)
 finally:
     s.close()
 PY

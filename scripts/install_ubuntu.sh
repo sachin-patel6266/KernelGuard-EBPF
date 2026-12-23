@@ -34,7 +34,6 @@ apt-get install -y --no-install-recommends \
   python3-dev \
   python3-bpfcc \
   bpfcc-tools \
-  bpftool \
   "linux-headers-$(uname -r)" \
   ca-certificates \
   curl \
@@ -46,10 +45,20 @@ import bcc
 print("BCC import OK:", getattr(bcc, "__version__", "installed"))
 PY
 
-# Install KernelGuard without isolating away system python3-bpfcc.
+# Install KernelGuard in an isolated venv while explicitly inheriting Ubuntu's
+# system BCC package. Do not use --break-system-packages.
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-python3 -m pip install --no-build-isolation --no-deps --editable "${REPO_ROOT}" \
-  || python3 -m pip install --break-system-packages --no-build-isolation --no-deps --editable "${REPO_ROOT}"
+VENV_PATH="${REPO_ROOT}/.venv"
+python3 -m venv --system-site-packages "${VENV_PATH}"
+"${VENV_PATH}/bin/python" -m pip install --no-build-isolation --editable \
+  "${REPO_ROOT}[dev,validation]"
+
+"${VENV_PATH}/bin/python" - <<'PY'
+import bcc
+import kernelguard
+print("BCC import OK:", getattr(bcc, "__version__", "installed"))
+print("KernelGuard import OK:", kernelguard.__version__)
+PY
 
 echo
 echo "Installation complete. Run environment check next:"
