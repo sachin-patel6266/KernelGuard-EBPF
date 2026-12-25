@@ -17,6 +17,7 @@ from kernelguard.config import KernelGuardConfig
 from kernelguard.models import PolicyDecision, RuntimeStats, SecurityEvent
 from kernelguard.policy.engine import PolicyEngine, SecurityPolicy
 from kernelguard.policy.sync import SyncReport, compile_policy_for_bpf
+from kernelguard.runtime_pipeline import RuntimeDetectionPipeline
 from kernelguard.storage.audit_db import AuditDatabase
 
 logger = logging.getLogger("kernelguard.controller")
@@ -33,6 +34,7 @@ class RuntimeController:
         policy: SecurityPolicy | None = None,
         audit_db: AuditDatabase | None = None,
         alert_dispatcher: AlertDispatcher | None = None,
+        runtime_pipeline: RuntimeDetectionPipeline | None = None,
     ) -> None:
         config.validate()
         self._config = config
@@ -60,6 +62,11 @@ class RuntimeController:
             )
         )
 
+        self._runtime_pipeline = runtime_pipeline or RuntimeDetectionPipeline(
+            on_finding=self._dispatch_runtime_finding
+        )
+        self._runtime_detection_errors = 0
+
         self._event_queue: queue.Queue[SecurityEvent] = queue.Queue(
             maxsize=config.event_queue_size
         )
@@ -82,6 +89,26 @@ class RuntimeController:
     @property
     def lsm_attached(self) -> bool:
         return self._backend.lsm_attached
+
+    def _dispatch_runtime_finding(self, event, finding) -> None:
+        """Convert a runtime finding into a standard KernelGuard alert."""
+        evidence = '; '.join(finding.evidence)
+        decision = PolicyDecision(
+            verdict="alert",
+            matched_rule_id=f"runtime:{finding.category}",
+            severity=finding.severity.lower(),
+            reason=f"{finding.description} Evidence: {evidence}",
+            enforced_in_kernel=False,
+            should_alert=True,
+        )
+        self._alerts.dispatch(event, decision)
+
+    def get_runtime_detection_metrics(self) -> dict[str, int]:
+        """Return runtime detection and pipeline health counters."""
+        metrics = self._runtime_pipeline.get_metrics()
+        with self._counter_lock:
+            metrics["runtime_detection_errors"] = self._runtime_detection_errors
+        return metrics
 
     def _enqueue_event(self, event: SecurityEvent) -> None:
         try:
@@ -156,6 +183,12 @@ class RuntimeController:
 
             batch.append((event, decision))
             self._alerts.dispatch(event, decision)
+            try:
+                self._runtime_pipeline.process_event(event)
+            except Exception:
+                with self._counter_lock:
+                    self._runtime_detection_errors += 1
+                logger.exception("Runtime threat detection failed")
 
             now = time.monotonic()
             if (

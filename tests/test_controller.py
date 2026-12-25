@@ -70,7 +70,7 @@ def test_controller_end_to_end_pipeline_and_cleanup(
     assert fake_backend.closed is True
     assert stats.processed_events == 3
     assert stats.stored_events == 3
-    assert stats.alerts_emitted == 2
+    assert stats.alerts_emitted == 5
     assert stats.exec_events == 3  # read from fake_backend.read_stats()
 
     # Verify persistence after controller closed DB cleanly
@@ -78,7 +78,7 @@ def test_controller_end_to_end_pipeline_and_cleanup(
     try:
         summary = db.summary_stats()
         assert summary["total_events"] == 3
-        assert summary["total_alerts"] == 2
+        assert summary["total_alerts"] == 5
     finally:
         db.close()
 
