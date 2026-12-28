@@ -7,7 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from kernelguard.config import KernelGuardConfig, load_config
+from kernelguard.config import (
+    KernelGuardConfig,
+    load_config,
+    validate_boolean,
+    validate_non_empty_string,
+    validate_positive_integer,
+)
 from kernelguard.constants import KG_VFS_WRITE_DISABLED_MASK
 from kernelguard.exceptions import ConfigError
 
@@ -56,14 +62,6 @@ def test_invalid_configs_rejected(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="Unknown configuration keys"):
         load_config(bad)
 
-import pytest
-
-from kernelguard.config import (
-    validate_positive_integer,
-    validate_non_empty_string,
-    validate_boolean,
-)
-
 
 @pytest.mark.parametrize("value", [1, 10, 100, 65535])
 def test_valid_positive_integer(value):
@@ -72,13 +70,13 @@ def test_valid_positive_integer(value):
 
 @pytest.mark.parametrize("value", [0, -1, 65536])
 def test_invalid_positive_integer(value):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="between 1 and 65535"):
         validate_positive_integer("port", value)
 
 
 @pytest.mark.parametrize("value", ["", "   ", None])
 def test_invalid_non_empty_string(value):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="non-empty string"):
         validate_non_empty_string("name", value)
 
 
@@ -93,5 +91,5 @@ def test_valid_boolean(value):
 
 @pytest.mark.parametrize("value", [1, 0, "true", None])
 def test_invalid_boolean(value):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must be a boolean"):
         validate_boolean("enabled", value)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ipaddress
+
 from kernelguard.config import KernelGuardConfig
 from kernelguard.constants import FilterMode
 from kernelguard.policy.engine import SecurityPolicy
@@ -99,18 +101,16 @@ def test_compile_policy_dual_gate_and_warnings() -> None:
 
     assert any("userspace-only" in warning for warning in rep_enf.warnings)
 
-    assert any(
-        "exceeds 47 bytes" in warning
-        for warning in rep_enf.warnings
-    )
+    assert any("exceeds 47 bytes" in warning for warning in rep_enf.warnings)
 
     assert any(
         "CIDR and port predicates requiring AND semantics" in warning
         for warning in rep_enf.warnings
     )
 
-    # The unsafe compound rule must not enter kernel maps.
-    assert all(
-        prefix != "192.168.0.0/16"
-        for prefix, _ in []
+    # The unsafe compound CIDR + port rule must not enter kernel maps.
+    unsafe_network = (
+        16,
+        ipaddress.ip_address("192.168.0.0").packed,
     )
+    assert unsafe_network not in rep_enf.compiled_state.blocked_ipv4_cidrs

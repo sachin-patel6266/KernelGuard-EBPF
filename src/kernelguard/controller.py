@@ -17,6 +17,7 @@ from kernelguard.config import KernelGuardConfig
 from kernelguard.models import PolicyDecision, RuntimeStats, SecurityEvent
 from kernelguard.policy.engine import PolicyEngine, SecurityPolicy
 from kernelguard.policy.sync import SyncReport, compile_policy_for_bpf
+from kernelguard.runtime_detection import ThreatFinding
 from kernelguard.runtime_pipeline import RuntimeDetectionPipeline
 from kernelguard.storage.audit_db import AuditDatabase
 
@@ -40,9 +41,7 @@ class RuntimeController:
         self._config = config
         self._backend: BPFBackend = backend if backend is not None else BCCBPFBackend()
         self._owns_db = audit_db is None
-        self._audit_db = (
-            audit_db if audit_db is not None else AuditDatabase(config.audit_db_path)
-        )
+        self._audit_db = audit_db if audit_db is not None else AuditDatabase(config.audit_db_path)
         loaded_policy = (
             policy if policy is not None else SecurityPolicy.from_file(config.policy_path)
         )
@@ -67,9 +66,7 @@ class RuntimeController:
         )
         self._runtime_detection_errors = 0
 
-        self._event_queue: queue.Queue[SecurityEvent] = queue.Queue(
-            maxsize=config.event_queue_size
-        )
+        self._event_queue: queue.Queue[SecurityEvent] = queue.Queue(maxsize=config.event_queue_size)
         self._stop_event = threading.Event()
         self._reload_requested = threading.Event()
         self._worker_thread: threading.Thread | None = None
@@ -90,9 +87,13 @@ class RuntimeController:
     def lsm_attached(self) -> bool:
         return self._backend.lsm_attached
 
-    def _dispatch_runtime_finding(self, event, finding) -> None:
+    def _dispatch_runtime_finding(
+        self,
+        event: SecurityEvent,
+        finding: ThreatFinding,
+    ) -> None:
         """Convert a runtime finding into a standard KernelGuard alert."""
-        evidence = '; '.join(finding.evidence)
+        evidence = "; ".join(finding.evidence)
         decision = PolicyDecision(
             verdict="alert",
             matched_rule_id=f"runtime:{finding.category}",

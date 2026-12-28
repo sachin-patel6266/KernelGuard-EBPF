@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import socket
+import subprocess
 
 import pytest
 
@@ -38,4 +39,4 @@ def test_linux_loopback_tcp_ipv4_and_ipv6_sockets() -> None:
 def test_harmless_child_exec_probe() -> None:
     if os.name != "posix" or shutil.which("/bin/true") is None:
         pytest.skip("Requires a POSIX system with /bin/true")
-    os.spawnv(os.P_NOWAIT, "/bin/true", ["/bin/true"])
+    subprocess.run(["/bin/true"], check=True)
